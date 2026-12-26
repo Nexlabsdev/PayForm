@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "payform-backend/server.js",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": ["index.html"]
+      }
+    }
+  ],
+  "routes": [
+    { "src": "/(.*)", "dest": "payform-backend/server.js" }
+  ]
+}
