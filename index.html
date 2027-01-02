@@ -1838,13 +1838,13 @@
                     if (method.qrImage) {
                         const preview = document.createElement('img');
                         preview.src = method.qrImage;
-                        preview.alt = 'QRIS yang sudah di-crop';
+                        preview.alt = 'Gambar QRIS';
                         preview.className = 'w-32 h-32 mx-auto object-contain bg-white border-2 border-brutal-black rounded-lg';
                         qrTools.appendChild(preview);
                     } else {
                         const note = document.createElement('p');
                         note.className = 'text-xs font-bold text-gray-600';
-                        note.textContent = 'Belum ada QRIS. Unggah gambar QRIS; area QR akan dideteksi dan dipotong otomatis.';
+                        note.textContent = 'Belum ada QRIS. Unggah gambar QRIS; sistem akan mencoba mendeteksi dan memotong area QR otomatis.';
                         qrTools.appendChild(note);
                     }
                     const uploadLabel = document.createElement('label');
@@ -1919,19 +1919,7 @@
                         bounds = { x: left, y: top, width: right - left, height: bottom - top };
                     }
                 }
-                if (!bounds) {
-                    showToast('QR tidak terdeteksi. Unggah gambar yang menampilkan QR dengan jelas.');
-                    return;
-                }
-                const side = Math.min(
-                    Math.ceil(Math.max(bounds.width, bounds.height) * 1.25),
-                    bitmap.width,
-                    bitmap.height
-                );
-                const centerX = bounds.x + bounds.width / 2;
-                const centerY = bounds.y + bounds.height / 2;
-                const left = Math.max(0, Math.min(bitmap.width - side, Math.round(centerX - side / 2)));
-                const top = Math.max(0, Math.min(bitmap.height - side, Math.round(centerY - side / 2)));
+                const qrDetected = Boolean(bounds);
                 const canvas = document.createElement('canvas');
                 canvas.width = 700;
                 canvas.height = 700;
@@ -1939,7 +1927,29 @@
                 if (!context) throw new Error('Canvas 2D tidak tersedia.');
                 context.fillStyle = '#ffffff';
                 context.fillRect(0, 0, canvas.width, canvas.height);
-                context.drawImage(bitmap, left, top, side, side, 0, 0, canvas.width, canvas.height);
+                if (qrDetected) {
+                    const side = Math.min(
+                        Math.ceil(Math.max(bounds.width, bounds.height) * 1.25),
+                        bitmap.width,
+                        bitmap.height
+                    );
+                    const centerX = bounds.x + bounds.width / 2;
+                    const centerY = bounds.y + bounds.height / 2;
+                    const left = Math.max(0, Math.min(bitmap.width - side, Math.round(centerX - side / 2)));
+                    const top = Math.max(0, Math.min(bitmap.height - side, Math.round(centerY - side / 2)));
+                    context.drawImage(bitmap, left, top, side, side, 0, 0, canvas.width, canvas.height);
+                } else {
+                    const scale = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height);
+                    const width = bitmap.width * scale;
+                    const height = bitmap.height * scale;
+                    context.drawImage(
+                        bitmap,
+                        (canvas.width - width) / 2,
+                        (canvas.height - height) / 2,
+                        width,
+                        height
+                    );
+                }
                 const method = paymentMethods.find(item => item.id === methodId);
                 if (!method) return;
                 if (backendOnline) {
@@ -1957,7 +1967,9 @@
                     if (!res.ok) throw new Error(data.error || 'Gagal mengunggah QRIS.');
                     method.qrImage = data.qrImage || canvas.toDataURL('image/png');
                     renderAll();
-                    showToast('QR terdeteksi, di-crop & tersimpan di bucket Neon!');
+                    showToast(qrDetected
+                        ? 'QR terdeteksi, di-crop & tersimpan di bucket Neon!'
+                        : 'QR tidak terdeteksi otomatis; gambar tersimpan. Pastikan QR bisa dipindai.');
                     return;
                 }
                 const previousImage = method.qrImage;
@@ -1967,10 +1979,13 @@
                     return;
                 }
                 renderAll();
-                showToast('QR terdeteksi dan gambar berhasil di-crop.');
+                showToast(qrDetected
+                    ? 'QR terdeteksi dan gambar berhasil di-crop.'
+                    : 'QR tidak terdeteksi otomatis; gambar tersimpan. Pastikan QR bisa dipindai.');
             } catch (error) {
                 console.error('Gagal mendeteksi atau memotong gambar QRIS.', error);
-                showToast('Gagal memproses QRIS. Coba gambar lain yang lebih jelas.');
+                const message = error instanceof Error ? error.message : String(error);
+                showToast(`Gagal memproses QRIS: ${message}`);
             } finally {
                 if (bitmap) bitmap.close();
             }
